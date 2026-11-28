@@ -10,7 +10,7 @@ end
 -- true if a send may go now; now is seconds (fractional is fine)
 function limiter:take(now)
   if self.last then
-    self.tokens = math.min(self.burst, self.tokens + (now - self.last) * self.rate)
+    self.tokens = math.min(self.burst, self.tokens + math.max(0, now - self.last) * self.rate)
   end
   self.last = now
   if self.tokens >= 1 then
