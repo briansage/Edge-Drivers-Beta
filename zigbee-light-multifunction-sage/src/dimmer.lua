@@ -4,6 +4,7 @@ local zcl_clusters = require "st.zigbee.zcl.clusters"
 local OnOff = zcl_clusters.OnOff
 local Groups = zcl_clusters.Groups
 local utils = require "st.utils"
+local cosock_socket = require "cosock.socket"
 local utils_xy = require "utils-xy-lidl"
 local LAST_KELVIN_SET = "last_kelvin_set"
 --local MONITORED_ATTRIBUTES_KEY = "__monitored_attributes"
@@ -788,6 +789,17 @@ local function emit_change_color_event(driver, device, newHue, newSaturation)
   end
 end
 
+-- Color effect steps share one cap across all lights. On a v3 hub, 27 lights at a 4 s step (~7 Zigbee
+-- sends/s) stopped the hub delivering commands to this driver until a reboot; 4/s still delayed them
+-- 15-60 s, 2/s kept them under a second (sc-31). A step over the cap is skipped, not queued: the light
+-- keeps its color until its next step.
+local effect_sends = require("send-limiter").new(2)
+local function effect_step_color(driver, device, newHue, newSaturation)
+  if effect_sends:take(cosock_socket.gettime()) then
+    emit_change_color_event(driver, device, newHue, newSaturation)
+  end
+end
+
 -- start color changinng timer
 function driver_handler.color_Changing_timer_on(driver, device, command, group)
 
@@ -885,7 +897,7 @@ function driver_handler.color_Changing_timer_on(driver, device, command, group)
             -- send zigbee On event
             change_color_on_command(driver, dev)
             -- Emit first command and color event
-            emit_change_color_event(driver, dev, newHue, newSaturation)
+            effect_step_color(driver, dev, newHue, newSaturation)
 
             -- set timer = "running" for group of this child device mirror controller
             local child_device = device:get_child_by_parent_assigned_key("main")
@@ -899,7 +911,7 @@ function driver_handler.color_Changing_timer_on(driver, device, command, group)
       -- send zigbee On event
       change_color_on_command(driver, device)
       -- Emit first command and color event
-      emit_change_color_event(driver, device, newHue, newSaturation)
+      effect_step_color(driver, device, newHue, newSaturation)
     end
 
     device:set_field("colorChanging_timer", "running", {persist = false})
@@ -985,12 +997,12 @@ function driver_handler.color_Changing_timer_on(driver, device, command, group)
               dev.preferences.onOffGroup > 0 and
               dev.preferences.onOffGroup == device.preferences.onOffGroup then
               -- Emit command and color event
-              emit_change_color_event(driver, dev, newHue, newSaturation)
+              effect_step_color(driver, dev, newHue, newSaturation)
             end
           end
         end
       elseif group == false then
-        emit_change_color_event(driver, device, newHue, newSaturation)
+        effect_step_color(driver, device, newHue, newSaturation)
       end
     end
      ,'ColorChanging')
