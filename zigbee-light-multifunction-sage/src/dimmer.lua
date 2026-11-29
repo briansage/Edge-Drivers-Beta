@@ -792,10 +792,10 @@ end
 -- Color effect steps share one cap across all lights. On a v3 hub, 27 lights at a 4 s step (~7 Zigbee
 -- sends/s) stopped the hub delivering commands to this driver until a reboot; 4/s still delayed them
 -- 15-60 s, 2/s kept them under a second (sc-31). A step over the cap is skipped, not queued: the light
--- keeps its color until its next step.
+-- keeps its color until its next step, and lights take turns (send-limiter.lua).
 local effect_sends = require("send-limiter").new(2)
 local function effect_step_color(driver, device, newHue, newSaturation)
-  if effect_sends:take(cosock_socket.gettime()) then
+  if effect_sends:take(cosock_socket.gettime(), device.id) then
     emit_change_color_event(driver, device, newHue, newSaturation)
   end
 end
