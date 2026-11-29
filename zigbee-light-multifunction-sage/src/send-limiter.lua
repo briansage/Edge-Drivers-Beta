@@ -7,14 +7,17 @@
 local limiter = {}
 limiter.__index = limiter
 
-local FORGET = 60 -- seconds without a step before a light is dropped from the table
+-- Seconds without a step before a light is dropped from the table. Longer than any capped step: a Progressive On
+-- step can be 2700 s apart, and a light forgotten between steps would lose its place in line every time.
+local FORGET = 2760
 
 function limiter.new(rate, burst)
   return setmetatable({ rate = rate, burst = burst or rate, tokens = burst or rate, last = nil, keys = {} }, limiter)
 end
 
 -- true if a send for key (a device id) may go now; now is seconds (fractional is fine). cost is the number of
--- Zigbee commands the step sends (default 1), capped at the burst so a step can always go from a full bucket.
+-- Zigbee commands the step sends (default 1), capped at the burst so a step never needs more than a full bucket.
+-- A waiting light holds back as many tokens as its own step costs.
 function limiter:take(now, key, cost)
   cost = math.min(cost or 1, self.burst)
   if self.last then
@@ -28,7 +31,7 @@ function limiter:take(now, key, cost)
     me = { sent = now }
     self.keys[key] = me
   end
-  me.asked = now
+  me.asked, me.cost = now, cost
   local ahead = 0
   for k, other in pairs(self.keys) do
     if now - other.asked > FORGET then
@@ -40,7 +43,7 @@ function limiter:take(now, key, cost)
       and other.sent < me.sent
       and math.abs(other.asked + other.every - now) <= 1 / self.rate
     then
-      ahead = ahead + 1
+      ahead = ahead + other.cost
     end
   end
   if self.tokens >= cost + ahead then

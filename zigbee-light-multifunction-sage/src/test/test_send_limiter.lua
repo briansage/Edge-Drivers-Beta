@@ -98,4 +98,41 @@ total, gap = run(clustered, 4, 300)
 assert(gap <= 60, "27 lights within 1 s: longest wait " .. gap)
 assert(total <= 2 * 300 + 2, "27 lights within 1 s: " .. total .. " sends in 300 s")
 
+-- n color lights spread over a 4 s step, plus one slow ramp light (Progressive On) stepping every ramp_step
+-- seconds at ramp_cost from offset, for dur seconds. Returns how many ramp steps were sent.
+local function ramp_sends(n, ramp_step, ramp_cost, offset, dur)
+  l = limiter.new(2)
+  local steps = {}
+  for key = 1, n do
+    for t = key * 4 / n, dur, 4 do
+      steps[#steps + 1] = { t = t, key = key, cost = 1 }
+    end
+  end
+  for t = offset, dur, ramp_step do
+    steps[#steps + 1] = { t = t, key = "ramp", cost = ramp_cost }
+  end
+  table.sort(steps, function(a, b)
+    return a.t < b.t
+  end)
+  local sent = 0
+  for _, s in ipairs(steps) do
+    if l:take(s.t, s.key, s.cost) and s.key == "ramp" then
+      sent = sent + 1
+    end
+  end
+  return sent
+end
+
+-- a ramp stepping every 90 s keeps its place in line among 27 color lights
+for _, offset in ipairs({ 0.2, 0.4, 0.6, 0.8 }) do
+  local sent = ramp_sends(27, 90, 1, offset, 1800)
+  assert(sent >= 8, "90 s ramp among 27 color lights, offset " .. offset .. ": " .. sent .. " sent")
+end
+
+-- a cost-2 ramp step among 4 color lights is held for until a full bucket comes round
+for _, offset in ipairs({ 0.2, 0.4, 0.6, 0.8 }) do
+  local sent = ramp_sends(4, 90, 2, offset, 1800)
+  assert(sent >= 5, "90 s cost-2 ramp among 4 color lights, offset " .. offset .. ": " .. sent .. " sent")
+end
+
 print("test_send_limiter: ok")
