@@ -13,8 +13,10 @@ function limiter.new(rate, burst)
   return setmetatable({ rate = rate, burst = burst or rate, tokens = burst or rate, last = nil, keys = {} }, limiter)
 end
 
--- true if a send for key (a device id) may go now; now is seconds (fractional is fine)
-function limiter:take(now, key)
+-- true if a send for key (a device id) may go now; now is seconds (fractional is fine). cost is the number of
+-- Zigbee commands the step sends (default 1), capped at the burst so a step can always go from a full bucket.
+function limiter:take(now, key, cost)
+  cost = math.min(cost or 1, self.burst)
   if self.last then
     self.tokens = math.min(self.burst, self.tokens + math.max(0, now - self.last) * self.rate)
   end
@@ -41,8 +43,8 @@ function limiter:take(now, key)
       ahead = ahead + 1
     end
   end
-  if self.tokens >= 1 + ahead then
-    self.tokens = self.tokens - 1
+  if self.tokens >= cost + ahead then
+    self.tokens = self.tokens - cost
     me.sent, me.refused = now, false
     return true
   end

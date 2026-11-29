@@ -800,6 +800,11 @@ local function effect_step_color(driver, device, newHue, newSaturation)
   end
 end
 
+-- Progressive On and Blink steps share the same cap; kind keeps each effect's step period separate.
+local function effect_send_ok(device, kind, cost)
+  return effect_sends:take(cosock_socket.gettime(), device.id .. kind, cost)
+end
+
 -- start color changinng timer
 function driver_handler.color_Changing_timer_on(driver, device, command, group)
 
@@ -1767,22 +1772,25 @@ function driver_handler.on_handler (driver, device, command, group)
             end
           end
 
-          command1 = zcl_clusters.Level.commands.MoveToLevelWithOnOff(device,  math.floor(onNewLevel[device]/100.0 * 254), 0xFFFF)
-          if device:get_manufacturer() == "TCPi" or device:get_manufacturer() == "DURAGREEN" or device:get_model() == "Classic A60 W clear - LIGHTIFY" then
-            command1.body.zcl_body.options_mask = nil
-            command1.body.zcl_body.options_override = nil
-          end
-          device:send(command1)
-          --device:send(zcl_clusters.Level.commands.MoveToLevelWithOnOff(device, math.floor(onNewLevel[device]/100.0 * 254), 0xFFFF))
+          -- A step over the cap is skipped and the next one catches up; the last step always goes, so the
+          -- light reaches its end level.
+          local step_cost = device.preferences.progLevelColor == "Yes" and 2 or 1
+          if onStatus[device] == "stopped" or effect_send_ok(device, ":progOn", step_cost) then
+            command1 = zcl_clusters.Level.commands.MoveToLevelWithOnOff(device,  math.floor(onNewLevel[device]/100.0 * 254), 0xFFFF)
+            if device:get_manufacturer() == "TCPi" or device:get_manufacturer() == "DURAGREEN" or device:get_model() == "Classic A60 W clear - LIGHTIFY" then
+              command1.body.zcl_body.options_mask = nil
+              command1.body.zcl_body.options_override = nil
+            end
+            device:send(command1)
 
-          ---- Change Temp Color if option activated -----
-          if device.preferences.progLevelColor == "Yes" then
-            local colorTemp =  math.floor((utils.round(onNewLevel[device])/100 * ((device.preferences.colorTempMaxim) - device.preferences.colorTempMinim)) + device.preferences.colorTempMinim)
-            device:set_field(LAST_KELVIN_SET .. "main", colorTemp)
-            local colorTemp_Mireds = utils.round(1000000 / colorTemp)
-            --print("Color Temp K;  colorTemp Mired", math.floor(colorTemp), colorTemp_Mireds)
-            device:send_to_component("main", zcl_clusters.ColorControl.server.commands.MoveToColorTemperature(device, colorTemp_Mireds, 0x0000))
-            device:emit_event_for_endpoint("main", capabilities.colorTemperature.colorTemperature(math.floor(colorTemp)))
+            ---- Change Temp Color if option activated -----
+            if device.preferences.progLevelColor == "Yes" then
+              local colorTemp =  math.floor((utils.round(onNewLevel[device])/100 * ((device.preferences.colorTempMaxim) - device.preferences.colorTempMinim)) + device.preferences.colorTempMinim)
+              device:set_field(LAST_KELVIN_SET .. "main", colorTemp)
+              local colorTemp_Mireds = utils.round(1000000 / colorTemp)
+              device:send_to_component("main", zcl_clusters.ColorControl.server.commands.MoveToColorTemperature(device, colorTemp_Mireds, 0x0000))
+              device:emit_event_for_endpoint("main", capabilities.colorTemperature.colorTemperature(math.floor(colorTemp)))
+            end
           end
         end
        end)
@@ -2327,6 +2335,8 @@ function driver_handler.effects_Set_handler(driver, device, command, group)
     set_status_timer = device.thread:call_on_schedule(blink_time,
     function ()
       --device:send(zcl_clusters.Identify.commands.TriggerEffect(device, 0x00,0x00)) -- BREATHE = 0x01, BLINK = 0x00
+      -- a pulse over the shared cap is skipped (sc-31); starting and stopping the blink are never capped
+      if not effect_send_ok(device, ":blink") then return end
       if device:get_manufacturer() == "OSRAM" then
         device:send(zcl_clusters.Identify.commands.Identify(device, 1)) -- command blink with time 1 sec
       else
