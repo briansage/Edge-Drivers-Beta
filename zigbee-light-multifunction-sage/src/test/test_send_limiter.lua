@@ -26,6 +26,18 @@ assert(l:take(1000, "a") and l:take(1000, "a"), "burst")
 assert(l:take(400, "a") == false, "no token after the clock moves back")
 assert(l:take(400.5, "a") == true, "refills from the new clock at once")
 
+-- a step that sends two commands (Progressive On level plus color temperature) takes two tokens
+l = limiter.new(2)
+assert(l:take(500, "a", 2) == true, "cost 2 from a full bucket")
+assert(l:take(500, "b") == false, "nothing left after a cost-2 send")
+assert(l:take(500.5, "b") == true, "one token after 0.5 s")
+assert(l:take(500.5, "a", 2) == false, "cost 2 needs two tokens")
+
+-- a cost above the burst still goes through from a full bucket, so it can't stall forever
+l = limiter.new(2)
+assert(l:take(600, "a", 3) == true, "cost above the burst is clamped to it")
+assert(l:take(600, "a") == false, "and empties the bucket")
+
 -- lights each step on a fixed period from a start offset, in key order when they step at the same instant
 -- (as a mirror group does in one callback). Returns the total sends and the longest stretch any light went
 -- without a send, counting from the start and up to the end.
