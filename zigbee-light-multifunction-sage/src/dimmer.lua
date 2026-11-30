@@ -262,11 +262,12 @@ function driver_handler.do_init (self, device)
 
     --"colorChanging"
     cap_status = device:get_latest_state("main", color_Changing.ID, color_Changing.colorChanging.NAME)
-    -- a driver restart ends a color effect, so rebooting the hub clears one stuck on
+    -- a driver restart ends a color effect, so rebooting the hub clears one stuck on. An effect always pauses
+    -- circadian, so an Active control hands the light back to it, whatever the persisted session says.
     if cap_status == "Active" then
       cap_status = "Inactive"
       device:emit_event(color_Changing.colorChanging("Inactive"))
-      if circadian[device] == "Active" and circadian_session.held_by_effect(device:get_field("circadian_session"))
+      if circadian[device] == "Active"
         and device:get_latest_state("main", capabilities.switch.ID, capabilities.switch.switch.NAME) == "on" then
         device:emit_event(circadian_Light.circadian("Active"))
         device:set_field("circadian_session", circadian_session.on_start(), {persist = true}) -- restarted below
@@ -703,8 +704,9 @@ function driver_handler.color_Changing_handler(driver, device, command)
       device:set_field("progOff[device]", progOff[device], {persist = false})
       device:emit_event(prog_Off.progOff("Inactive"))
     end
-    -- a color effect owns the color: pause circadian until the light turns off
-    driver_handler.circadian_end_session(driver, device)
+    -- a color effect owns the color: pause circadian until the effect ends or the light turns off. The control
+    -- stays Active, because that cloud state survives a restart and the persisted pause may not (sc-37).
+    driver_handler.circadian_end_session(driver, device, true)
     if device:get_field("random_state") == "Active" then
       device:emit_event(random_On_Off.randomOnOff("Inactive"))
       device:set_field("random_state", "Inactive", {persist = false})
@@ -1607,11 +1609,12 @@ local function circadian_stop_timer(device)
   device:set_field("circadian_Running[device]", circadian_Running[device], {persist = false})
 end
 
--- Pauses circadian until the light next turns off; the control shows Inactive meanwhile.
-function driver_handler.circadian_end_session(driver, device)
+-- Pauses circadian until the light next turns off; the control shows Inactive meanwhile, unless keep_shown
+-- (a color effect, which hands the light back to circadian when it ends).
+function driver_handler.circadian_end_session(driver, device, keep_shown)
   device:set_field("circadian_session", circadian_session.on_color_set(device:get_field("circadian_session"), circadian[device] == "Active"), {persist = true})
   circadian_stop_timer(device)
-  if circadian[device] == "Active"
+  if not keep_shown and circadian[device] == "Active"
     and device:get_latest_state("main", circadian_Light.ID, circadian_Light.circadian.NAME) == "Active" then
     device:emit_event(circadian_Light.circadian("Inactive"))
   end
