@@ -706,7 +706,7 @@ function driver_handler.color_Changing_handler(driver, device, command)
     end
     -- a color effect owns the color: pause circadian until the effect ends or the light turns off. The control
     -- stays Active, because that cloud state survives a restart and the persisted pause may not (sc-37).
-    driver_handler.circadian_end_session(driver, device, true)
+    driver_handler.circadian_end_session(driver, device)
     if device:get_field("random_state") == "Active" then
       device:emit_event(random_On_Off.randomOnOff("Inactive"))
       device:set_field("random_state", "Inactive", {persist = false})
@@ -1297,6 +1297,19 @@ function driver_handler.prog_Off_handler(driver, device, command)
   end
 end
 
+-- A level, color temperature or hue step ends a color effect. Circadian stays paused, so the control shows Inactive;
+-- a light that's off keeps its armed session, which starts circadian at the next turn-on.
+local function step_ends_effect(driver, device)
+  if device:supports_capability_by_id(capabilities.colorControl.ID) and device:get_field("colorChanging") == "Active" then
+    device:emit_event(color_Changing.colorChanging("Inactive"))
+    device:set_field("colorChanging", "Inactive", {persist = false})
+    device:set_field("colorChanging_timer", "stopped", {persist = false})
+    if device:get_latest_state("main", capabilities.switch.ID, capabilities.switch.switch.NAME) == "on" then
+      driver_handler.circadian_end_session(driver, device)
+    end
+  end
+end
+
 -----------------------------------------------
 --------- level_Steps_handler -----------------
 
@@ -1308,11 +1321,7 @@ function driver_handler.level_Steps_handler(driver, device, command)
     device:emit_event(random_Next_Step.randomNext("Inactive"))
     device:set_field("random_state", "Inactive", {persist = false})
   end
-  if device:supports_capability_by_id(capabilities.colorControl.ID) and device:get_field("colorChanging") == "Active" then
-    device:emit_event(color_Changing.colorChanging("Inactive"))
-    device:set_field("colorChanging", "Inactive", {persist = false})
-    device:set_field("colorChanging_timer", "stopped", {persist = false})
-  end
+  step_ends_effect(driver, device)
 
   ---- Timers Cancel ------
   timers_Cancel(driver,device)
@@ -1397,11 +1406,7 @@ function driver_handler.color_Temperature_Steps_handler(driver, device, command)
       circadian_Running[device] = "stopped"
       device:set_field("circadian_Running[device]", circadian_Running[device], {persist = false})
     end
-    if device:supports_capability_by_id(capabilities.colorControl.ID) and device:get_field("colorChanging") == "Active" then
-      device:emit_event(color_Changing.colorChanging("Inactive"))
-      device:set_field("colorChanging", "Inactive", {persist = false})
-      device:set_field("colorChanging_timer", "stopped", {persist = false})
-    end
+    step_ends_effect(driver, device)
   
     ---- Timers Cancel ------
     timers_Cancel(driver,device)
@@ -1453,11 +1458,7 @@ function driver_handler.hue_Steps_handler(driver, device, command)
       circadian_Running[device] = "stopped"
       device:set_field("circadian_Running[device]", circadian_Running[device], {persist = false})
     end
-    if device:supports_capability_by_id(capabilities.colorControl.ID) and device:get_field("colorChanging") == "Active" then
-      device:emit_event(color_Changing.colorChanging("Inactive"))
-      device:set_field("colorChanging", "Inactive", {persist = false})
-      device:set_field("colorChanging_timer", "stopped", {persist = false})
-    end
+    step_ends_effect(driver, device)
   
     ---- Timers Cancel ------
     timers_Cancel(driver,device)
@@ -1512,6 +1513,14 @@ function driver_handler.circadian_Light_handler(driver, device, command)
     end
     circadian[device] = "Inactive"
     device:set_field("circadian[device]", circadian[device], {persist = false})
+    -- a deliberate off ends a pause, so a restart doesn't turn circadian back on
+    device:set_field("circadian_session", circadian_session.on_disable(device:get_field("circadian_session")), {persist = true})
+    -- timers_Cancel below stops a color effect's timer, so end the effect too
+    if device:get_field("colorChanging") == "Active" then
+      device:emit_event(color_Changing.colorChanging("Inactive"))
+      device:set_field("colorChanging", "Inactive", {persist = false})
+      device:set_field("colorChanging_timer", "stopped", {persist = false})
+    end
     
     ---- Timers status ------
     circadian_Running[device] = "stopped"
@@ -1609,14 +1618,15 @@ local function circadian_stop_timer(device)
   device:set_field("circadian_Running[device]", circadian_Running[device], {persist = false})
 end
 
--- Pauses circadian until the light next turns off; the control shows Inactive meanwhile, unless keep_shown
--- (a color effect, which hands the light back to circadian when it ends).
-function driver_handler.circadian_end_session(driver, device, keep_shown)
+-- Pauses circadian until the light next turns off. The control shows Inactive meanwhile, or Active while a color
+-- effect runs, because the effect hands the light back to circadian when it ends.
+function driver_handler.circadian_end_session(driver, device)
   device:set_field("circadian_session", circadian_session.on_color_set(device:get_field("circadian_session"), circadian[device] == "Active"), {persist = true})
   circadian_stop_timer(device)
-  if not keep_shown and circadian[device] == "Active"
-    and device:get_latest_state("main", circadian_Light.ID, circadian_Light.circadian.NAME) == "Active" then
-    device:emit_event(circadian_Light.circadian("Inactive"))
+  local shown = device:get_field("colorChanging") == "Active" and "Active" or "Inactive"
+  if circadian[device] == "Active"
+    and device:get_latest_state("main", circadian_Light.ID, circadian_Light.circadian.NAME) ~= shown then
+    device:emit_event(circadian_Light.circadian(shown))
   end
 end
 
