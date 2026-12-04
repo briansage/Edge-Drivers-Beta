@@ -706,7 +706,7 @@ function driver_handler.color_Changing_handler(driver, device, command)
     end
     -- a color effect owns the color: pause circadian until the effect ends or the light turns off. The control
     -- stays Active, because that cloud state survives a restart and the persisted pause may not (sc-37).
-    driver_handler.circadian_end_session(driver, device)
+    driver_handler.circadian_end_session(driver, device, true)
     if device:get_field("random_state") == "Active" then
       device:emit_event(random_On_Off.randomOnOff("Inactive"))
       device:set_field("random_state", "Inactive", {persist = false})
@@ -805,6 +805,14 @@ end
 -- Progressive On and Blink steps share the same cap; kind keeps each effect's step period separate.
 local function effect_send_ok(device, kind, cost)
   return effect_sends:take(cosock_socket.gettime(), device.id .. kind, cost)
+end
+
+-- Sets what the circadian control shows on a light that uses circadian.
+local function circadian_show(device, shown)
+  if circadian[device] == "Active"
+    and device:get_latest_state("main", circadian_Light.ID, circadian_Light.circadian.NAME) ~= shown then
+    device:emit_event(circadian_Light.circadian(shown))
+  end
 end
 
 -- start color changinng timer
@@ -922,6 +930,7 @@ function driver_handler.color_Changing_timer_on(driver, device, command, group)
     end
 
     device:set_field("colorChanging_timer", "running", {persist = false})
+    circadian_show(device, "Active") -- a color set while the effect was stopped left it Inactive
 
     ------ Timer Color Changing activation
     set_status_timer = device.thread:call_on_schedule(colorTimer,
@@ -1619,15 +1628,15 @@ local function circadian_stop_timer(device)
 end
 
 -- Pauses circadian until the light next turns off. The control shows Inactive meanwhile, or Active while a color
--- effect runs, because the effect hands the light back to circadian when it ends.
-function driver_handler.circadian_end_session(driver, device)
+-- effect runs, because the effect hands the light back to circadian when it ends. Turning the light off stops the
+-- effect's timer but leaves colorChanging Active, so the timer says whether it runs; effect_starting covers the start,
+-- before there is a timer.
+-- shortcut: in a mirror group only one light holds the timer, so a color set on another shows Inactive; check the group if that matters
+function driver_handler.circadian_end_session(driver, device, effect_starting)
   device:set_field("circadian_session", circadian_session.on_color_set(device:get_field("circadian_session"), circadian[device] == "Active"), {persist = true})
   circadian_stop_timer(device)
-  local shown = device:get_field("colorChanging") == "Active" and "Active" or "Inactive"
-  if circadian[device] == "Active"
-    and device:get_latest_state("main", circadian_Light.ID, circadian_Light.circadian.NAME) ~= shown then
-    device:emit_event(circadian_Light.circadian(shown))
-  end
+  local effect_runs = effect_starting or device:get_field("colorChanging_timer") == "running"
+  circadian_show(device, effect_runs and "Active" or "Inactive")
 end
 
 -- Light off: the next turn-on starts circadian, so a paused control shows Active again.
