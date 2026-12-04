@@ -38,6 +38,11 @@ assert(s.on_color_set("armed", false) == "armed" and s.on_color_set("running", f
 assert(s.paused("running") == false and s.paused("armed") == false
   and s.paused("idle") == false and s.paused(nil) == false, "only a color change pauses")
 
+-- circadian turned off during a pause or an effect: a restart doesn't turn it back on
+assert(s.paused(s.on_disable(s.on_color_set("running", true))) == false, "a deliberate off ends the pause")
+assert(s.on_disable("armed") == "armed" and s.on_disable("running") == "running" and s.on_disable(nil) == nil,
+  "a deliberate off changes nothing else")
+
 -- a restart ends an effect: hand back to circadian if the effect held it, including a light turned off and on mid-effect
 assert(s.held_by_effect(s.on_color_set("armed", true)) == true, "an effect that paused circadian")
 assert(s.held_by_effect(s.on_report_on(s.on_off(), false)) == true, "light turned off and on during the effect")

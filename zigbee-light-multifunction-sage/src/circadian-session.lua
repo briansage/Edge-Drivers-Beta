@@ -2,7 +2,8 @@
 -- "armed"   the light is off; the next turn-on may start circadian
 -- "running" circadian is driving the color
 -- "ended"   a color change took over; nothing restarts circadian until the light is off again
--- "idle"    the light came on without circadian (inactive, or a color effect owns the color)
+-- "idle"    the light came on without circadian (inactive, or a color effect owns the color), or circadian was
+--           turned off during a pause
 
 local circadian_session = {}
 
@@ -10,6 +11,8 @@ function circadian_session.on_off() return "armed" end
 function circadian_session.on_start() return "running" end
 -- a color set pauses circadian only while it is Active; otherwise the state is unchanged
 function circadian_session.on_color_set(state, active) return active and "ended" or state end
+-- circadian turned off on purpose: the pause is over, so a restart must not bring circadian back
+function circadian_session.on_disable(state) return state == "ended" and "idle" or state end
 
 -- The bulb reported on. Returns the new state and whether to start circadian.
 function circadian_session.on_report_on(state, can_run)
