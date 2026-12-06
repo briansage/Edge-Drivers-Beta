@@ -673,6 +673,12 @@ function driver_handler.do_Preferences (self, device, event, args)
   print("Memory >>>>>>>",collectgarbage("count"), " Kbytes")
 end
 
+-- Color effect steps share one cap across all lights. On a v3 hub, 27 lights at a 4 s step (~7 Zigbee
+-- sends/s) stopped the hub delivering commands to this driver until a reboot; 4/s still delayed them
+-- 15-60 s, 2/s kept them under a second (sc-31). A step over the cap is skipped, not queued: the light
+-- keeps its color until its next step, and lights take turns (send-limiter.lua).
+local effect_sends = require("send-limiter").new(2)
+
 ---------------------------------------------------------
 ------------- color_Changing_handler --------------------
 
@@ -716,6 +722,7 @@ function driver_handler.color_Changing_handler(driver, device, command)
   elseif colorChanging == "Inactive" then
     -- ending an effect that held circadian hands the light back to it; a manual color set (no effect) stays put
     local was_effect = device:get_field("colorChanging") == "Active"
+    effect_sends:forget(device.id) -- its steps have stopped, so it holds no place in line for the handback
     device:set_field("colorChanging", colorChanging, {persist = false})
     device:emit_event(color_Changing.colorChanging("Inactive"))
     if was_effect and circadian[device] == "Active" and circadian_session.held_by_effect(device:get_field("circadian_session"))
@@ -791,11 +798,6 @@ local function emit_change_color_event(driver, device, newHue, newSaturation)
   end
 end
 
--- Color effect steps share one cap across all lights. On a v3 hub, 27 lights at a 4 s step (~7 Zigbee
--- sends/s) stopped the hub delivering commands to this driver until a reboot; 4/s still delayed them
--- 15-60 s, 2/s kept them under a second (sc-31). A step over the cap is skipped, not queued: the light
--- keeps its color until its next step, and lights take turns (send-limiter.lua).
-local effect_sends = require("send-limiter").new(2)
 local function effect_step_color(driver, device, newHue, newSaturation)
   if effect_sends:take(cosock_socket.gettime(), device.id) then
     emit_change_color_event(driver, device, newHue, newSaturation)
