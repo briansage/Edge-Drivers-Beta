@@ -1600,9 +1600,14 @@ local function circadian_send_color(device)
     print("<<< Circadian colorTemp =", colorTemp)
   end
   device:set_field(LAST_KELVIN_SET .. "main", colorTemp)
-  -- No read-back: the bulbs report their color temperature after a move, and a read would take a token from the
-  -- send cap that the next light's handback needs (sc-59).
+  -- No read-back: it would take a token from the send cap that the next light's handback needs (sc-59). A bulb
+  -- reports only after a 16-mired change, so show the sent color temperature here instead.
   device:send_to_component("main", zcl_clusters.ColorControl.server.commands.MoveToColorTemperature(device, utils.round(1000000 / colorTemp), device.preferences.tempTransTime * 10))
+  device:emit_event_for_endpoint("main", capabilities.colorTemperature.colorTemperature(colorTemp))
+  local child_device = device:get_child_by_parent_assigned_key("main")
+  if child_device ~= nil and device:get_field("mirror_group_function") == "Active" and child_device:get_field("mirror_group_function") == "Active" then
+    child_device:emit_event(capabilities.colorTemperature.colorTemperature(colorTemp))
+  end
 end
 
 -- Sends the circadian color under the effect send cap. Many lights start or tick together: ending Party Time on 27
