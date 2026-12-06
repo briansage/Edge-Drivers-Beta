@@ -55,4 +55,10 @@ function limiter:take(now, key, cost)
   return false
 end
 
+-- Drops key once its effect stops. A refused key otherwise holds a token back, for up to one step period, for a
+-- step that never comes (sc-52).
+function limiter:forget(key)
+  self.keys[key] = nil
+end
+
 return limiter

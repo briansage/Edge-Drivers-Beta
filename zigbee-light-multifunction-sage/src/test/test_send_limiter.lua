@@ -148,6 +148,7 @@ while #asks > 0 do
     return a.t < b.t
   end)
   local a = table.remove(asks, 1)
+  assert(a.t <= 60, a.key .. " still refused at " .. a.t .. " s")
   if l:take(a.t, a.key) then
     sent_at[a.key] = a.t
     sends[#sends + 1] = a.t
@@ -168,5 +169,21 @@ for i = 1, #sends do
   end
   assert(n <= 3, "at most the burst plus one refill in any second, got " .. n .. " from " .. sends[i])
 end
+
+-- A stopped effect's key holds a token back for a step that never comes, until it's forgotten (sc-52). "fx" is
+-- refused at 704, so its next step is due at 708; "b" takes one of the two tokens there, leaving one.
+local function ask_after_stop(forget)
+  local lim = limiter.new(2)
+  assert(lim:take(700, "fx") and lim:take(700, "b"), "first steps")
+  assert(lim:take(704, "b") and lim:take(704, "b"), "b empties the bucket")
+  assert(lim:take(704, "fx") == false, "fx refused, due again at 708")
+  if forget then
+    lim:forget("fx")
+  end
+  assert(lim:take(708, "b"), "b steps at 708")
+  return lim:take(708, "handback")
+end
+assert(ask_after_stop(false) == false, "a refused effect key holds the last token")
+assert(ask_after_stop(true) == true, "once forgotten, the handback gets that token")
 
 print("test_send_limiter: ok")
