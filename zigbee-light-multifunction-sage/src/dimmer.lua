@@ -1600,12 +1600,9 @@ local function circadian_send_color(device)
     print("<<< Circadian colorTemp =", colorTemp)
   end
   device:set_field(LAST_KELVIN_SET .. "main", colorTemp)
+  -- No read-back: the bulbs report their color temperature after a move, and a read would take a token from the
+  -- send cap that the next light's handback needs (sc-59).
   device:send_to_component("main", zcl_clusters.ColorControl.server.commands.MoveToColorTemperature(device, utils.round(1000000 / colorTemp), device.preferences.tempTransTime * 10))
-  device.thread:call_with_delay(2, function(d)
-    -- skipped when the cap refuses it: bulbs report their color temperature after a move anyway
-    if not effect_send_ok(device, ":circadianRead") then return end
-    device:send_to_component("main", zcl_clusters.ColorControl.attributes.ColorTemperatureMireds:read(device))
-  end, "setColorTemp delayed read")
 end
 
 -- Sends the circadian color under the effect send cap. Many lights start or tick together: ending Party Time on 27
