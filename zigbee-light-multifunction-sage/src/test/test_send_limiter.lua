@@ -136,7 +136,7 @@ for _, offset in ipairs({ 0.2, 0.4, 0.6, 0.8 }) do
 end
 
 -- Party Time, End on 27 lights: each light's circadian handback asks as its End arrives, 0.1 s apart, and a
--- refused one retries each second (circadian_handback in dimmer.lua). Every light gets its send within 20 s
+-- refused one retries each second (circadian_send_capped in dimmer.lua). Every light gets its send within 20 s
 -- (sc-52), and the sends never pass the cap.
 l = limiter.new(2)
 local asks, sent_at, sends = {}, {}, {}

@@ -728,7 +728,7 @@ function driver_handler.color_Changing_handler(driver, device, command)
     if was_effect and circadian[device] == "Active" and circadian_session.held_by_effect(device:get_field("circadian_session"))
       and device:get_latest_state("main", capabilities.switch.ID, capabilities.switch.switch.NAME) == "on" then
       device:emit_event(circadian_Light.circadian("Active"))
-      driver_handler.circadian_handler(driver, device, true)
+      driver_handler.circadian_handler(driver, device)
     end
   end
 
@@ -1583,7 +1583,7 @@ end
 -----------------------------------------------
 ---------- Circadian rhythm Timer run-------------------
 -- Color only: brightness is left to switches, routines and the app.
-local function circadian_send_color(device, capped)
+local function circadian_send_color(device)
   -- Standard time, not daylight time: the sun ignores DST.
   local t = os.date("!*t", os.time() + local_time.parse_offset(device.preferences.utcOffset) * 3600)
   local min_k, max_k = circadian_color.range(
@@ -1602,39 +1602,39 @@ local function circadian_send_color(device, capped)
   device:set_field(LAST_KELVIN_SET .. "main", colorTemp)
   device:send_to_component("main", zcl_clusters.ColorControl.server.commands.MoveToColorTemperature(device, utils.round(1000000 / colorTemp), device.preferences.tempTransTime * 10))
   device.thread:call_with_delay(2, function(d)
-    -- a capped read is skipped when refused: bulbs report their color temperature after a move anyway
-    if capped and not effect_send_ok(device, ":circadianRead") then return end
+    -- skipped when the cap refuses it: bulbs report their color temperature after a move anyway
+    if not effect_send_ok(device, ":circadianRead") then return end
     device:send_to_component("main", zcl_clusters.ColorControl.attributes.ColorTemperatureMireds:read(device))
   end, "setColorTemp delayed read")
 end
 
--- Hands a light back to circadian when its color effect ends, under the effect send cap. Ending Party Time on 27
+-- Sends the circadian color under the effect send cap. Many lights start or tick together: ending Party Time on 27
 -- lights sent each one's color and read at once, over the cap, and End's commands then reached the driver up to
--- 10 s late (sc-52). A refused send retries each second while this handback still owns the light.
-local function circadian_handback(device)
+-- 10 s late (sc-52); their 5-minute timers then fire together too. A refused send retries each second while this
+-- send is still the light's latest and circadian still runs.
+local function circadian_send_capped(device)
   local turn = {}
-  device:set_field("circadian_handback", turn)
+  device:set_field("circadian_send_turn", turn)
   local function try()
-    if device:get_field("circadian_handback") ~= turn or circadian_Running[device] ~= "running" then return end
+    if device:get_field("circadian_send_turn") ~= turn or circadian_Running[device] ~= "running" then return end
     if effect_send_ok(device, ":circadian") then
-      circadian_send_color(device, true)
+      circadian_send_color(device)
     else
-      device.thread:call_with_delay(1, try, "circadian handback retry")
+      device.thread:call_with_delay(1, try, "circadian send retry")
     end
   end
   try()
 end
 
-function driver_handler.circadian_handler(self, device, handback)
+function driver_handler.circadian_handler(self, device)
   device:set_field("circadian_session", circadian_session.on_start(), {persist = true})
   circadian_Running[device] = "running"
   device:set_field("circadian_Running[device]", circadian_Running[device], {persist = false})
-  device:set_field("circadian_handback", nil) -- a later start replaces a handback still waiting
-  if handback then circadian_handback(device) else circadian_send_color(device) end
+  circadian_send_capped(device)
 
   if device:get_field("timer_circadian") ~= nil then return end
   local timer = device.thread:call_on_schedule(300, function ()
-    circadian_send_color(device)
+    circadian_send_capped(device)
   end, "Circadian_timer")
   device:set_field("timer_circadian", timer)
 end
