@@ -11,13 +11,23 @@ a trigger names before doing that work.
 | Trigger | Read |
 |---|---|
 | Adding or changing a fingerprint, or choosing a device profile | `.agents/rules/fingerprints.md` |
+| Writing or reviewing driver Lua: handlers, sub-drivers, lifecycle events, default handlers | `.agents/skills/understanding-lua-libraries/SKILL.md` |
+| Writing or changing a profile, capability, preference or `config.yml` | `.agents/skills/understanding-profiles/SKILL.md` |
 | Changing the lint gates, formatting, or agent layout | `.agents/decisions.md` |
 
-`.agents/skills/` holds procedures invoked by a trigger in the table above.
+`.agents/skills/` holds skills, one `<name>/SKILL.md` each, invoked by a trigger in the
+table above.
 `.agents/reference/` holds material consulted on demand.
 
 Keep this table current. Adding a file under `.agents/` means adding its trigger here,
 in the same change.
+
+## Driver changes
+
+Use a standard capability where one fits; add a custom capability only when none does.
+
+Ask before changing a profile YAML, adding a custom capability, or changing
+`permissions` in `config.yml`. Devices already installed on the hub use them.
 
 ## Verification
 
@@ -47,6 +57,11 @@ driver's `src/`, so those tests may only `require` the driver's own modules. Ups
 tests that use `integration_test` need the SmartThings lua_libs and fail under
 `make test`; keep them out of gated drivers or rename them so the glob skips them.
 `make check` is the local gate.
+
+To make driver logic testable, put it in a module that does not require `st.*`. Its
+test is a plain Lua script: it sets `package.path = "./?.lua;" .. package.path`,
+requires the module, and checks behavior with `assert`.
+`zigbee-light-multifunction-sage/src/test/test_send_limiter.lua` is the pattern.
 
 GitHub Actions runs `make check` and `make test` on every pull request and every push
 to `main` (`.github/workflows/ci.yml`).
@@ -105,6 +120,14 @@ HUB=<hub id>
 than looking them up.
 
 `smartthings edge:drivers:logcat` streams from the hub and belongs in a real terminal.
+
+Other hub commands:
+
+```
+smartthings edge:drivers:installed --hub <id>
+smartthings edge:drivers:switch <device-id> --hub <id> --driver <driver-id>
+smartthings edge:drivers:uninstall <driver-id> --hub <id>
+```
 
 An unrecognized subcommand surfaces as a `TypeError: ... 'isAxiosError' in undefined`
 stack trace. Read it as "no such command" and check `smartthings --help`.
