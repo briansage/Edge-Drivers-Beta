@@ -135,4 +135,38 @@ for _, offset in ipairs({ 0.2, 0.4, 0.6, 0.8 }) do
   assert(sent >= 5, "90 s cost-2 ramp among 4 color lights, offset " .. offset .. ": " .. sent .. " sent")
 end
 
+-- Party Time, End on 27 lights: each light's circadian handback asks as its End arrives, 0.1 s apart, and a
+-- refused one retries each second (circadian_handback in dimmer.lua). Every light gets its send within 20 s
+-- (sc-52), and the sends never pass the cap.
+l = limiter.new(2)
+local asks, sent_at, sends = {}, {}, {}
+for i = 1, 27 do
+  asks[#asks + 1] = { t = 0.1 * i, key = "light" .. i }
+end
+while #asks > 0 do
+  table.sort(asks, function(a, b)
+    return a.t < b.t
+  end)
+  local a = table.remove(asks, 1)
+  if l:take(a.t, a.key) then
+    sent_at[a.key] = a.t
+    sends[#sends + 1] = a.t
+  else
+    asks[#asks + 1] = { t = a.t + 1, key = a.key }
+  end
+end
+for i = 1, 27 do
+  local t = sent_at["light" .. i]
+  assert(t and t <= 20, "light" .. i .. " handed back at " .. tostring(t))
+end
+for i = 1, #sends do
+  local n = 0
+  for j = i, #sends do
+    if sends[j] < sends[i] + 1 then
+      n = n + 1
+    end
+  end
+  assert(n <= 3, "at most the burst plus one refill in any second, got " .. n .. " from " .. sends[i])
+end
+
 print("test_send_limiter: ok")
