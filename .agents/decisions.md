@@ -78,6 +78,26 @@ keeps skill discovery — the paths are Claude internals and the update step mut
 working trees — and the required plugin-skill triggers, whose namespaces exist only in
 Claude. The rest moved to `~/.claude/AGENTS.md`, loaded by the SessionStart hook.
 
+## Two of SmartThings' five upstream skills are adopted
+
+SmartThingsCommunity/SmartThingsEdgeDrivers ships five skills in `.agents/skills/`.
+At commit `1607bb3` this repo took `understanding-lua-libraries` and
+`understanding-profiles`. They are reference material about the Edge runtime and the
+platform, and they hold true whatever the tooling is. Both keep upstream's path, so a
+later sync is a diff against the same file. The Apache 2.0 license is the same as this
+repo's, and each file credits its source and lists what changed.
+
+The other three describe upstream's tooling. `testing-edge-drivers` is about the
+`integration_test` framework and a Python runner, which need SmartThings' `lua_libs`
+on the path, and `make test` runs plain Lua without them. `dev-workflow` and
+`linting-and-style` repeat what AGENTS.md, `.luacheckrc` and `stylua.toml` already
+set. What remained useful from them, a few hub commands and the plain-Lua test
+pattern, went into AGENTS.md.
+
+Bringing `lua_libs` in as a pinned download would make `testing-edge-drivers` usable
+nearly as written. That would also let the three ungated drivers with integration
+tests run them.
+
 ## Files land when they have content
 
 Empty scaffolding is the failure mode an AGENTS.md linter rewards and a reader
