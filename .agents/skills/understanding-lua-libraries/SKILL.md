@@ -176,7 +176,7 @@ lifecycle_handlers = {
 Handler signature: `function(driver, device, event, args)`
 
 **Default behaviors provided by the framework:**
-- `driverSwitched`: Base Driver marks device as `NONFUNCTIONAL`. ZigbeeDriver overrides this to check capability matching and marks as `PROVISIONED` if all capabilities match.
+- `driverSwitched`: Base Driver marks device as `NONFUNCTIONAL`. ZigbeeDriver, ZwaveDriver and MatterDriver override this to check capability matching and mark it `PROVISIONED` if all capabilities match.
 - `doConfigure`: ZigbeeDriver defaults to `device_management.configure` which sends attribute reporting configuration.
 - `added`: After a successful `added` callback, the framework automatically queues a synthetic `init` event.
 - `doConfigure`: After success, the framework transitions the device to `PROVISIONED` state.
