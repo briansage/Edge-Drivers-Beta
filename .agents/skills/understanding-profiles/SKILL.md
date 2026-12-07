@@ -73,7 +73,8 @@ account stays as written.
 
 Custom capabilities are created via the SmartThings CLI:
 ```
-smartthings capabilities:create -i capability.json
+smartthings capabilities:create --input capability.json --namespace watchangel42614
+smartthings capabilities:presentation:create --input presentation.json watchangel42614.<capabilityName>
 ```
 
 Custom capabilities require a Capability Presentation to render properly in the app.
