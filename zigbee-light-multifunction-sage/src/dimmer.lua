@@ -1250,11 +1250,13 @@ function driver_handler.prog_On_handler(driver, device, command)
       circadian_Running[device] = "stopped"
       device:set_field("circadian_Running[device]", circadian_Running[device], {persist = false})
     end
-    -- checked on its own: an effect can run with circadian Active, and timers_Cancel below stops it either way
+    -- checked on its own: an effect can run with circadian Active, and timers_Cancel below stops this light's
+    -- effect timer either way
     if device:get_field("colorChanging") == "Active" then
       device:emit_event(color_Changing.colorChanging("Inactive"))
       device:set_field("colorChanging", "Inactive", {persist = false})
       device:set_field("colorChanging_timer", "stopped", {persist = false})
+      effect_sends:forget(device.id) -- its steps have stopped, so it holds no place in line
     end
     ---- Timers Cancel ------
     timers_Cancel(driver,device)
@@ -1300,11 +1302,13 @@ function driver_handler.prog_Off_handler(driver, device, command)
       circadian_Running[device] = "stopped"
       device:set_field("circadian_Running[device]", circadian_Running[device], {persist = false})
     end
-    -- checked on its own: an effect can run with circadian Active, and timers_Cancel below stops it either way
+    -- checked on its own: an effect can run with circadian Active, and timers_Cancel below stops this light's
+    -- effect timer either way
     if device:get_field("colorChanging") == "Active" then
       device:emit_event(color_Changing.colorChanging("Inactive"))
       device:set_field("colorChanging", "Inactive", {persist = false})
       device:set_field("colorChanging_timer", "stopped", {persist = false})
+      effect_sends:forget(device.id) -- its steps have stopped, so it holds no place in line
     end
     ---- Timers Cancel ------
     timers_Cancel(driver,device)
