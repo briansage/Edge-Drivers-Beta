@@ -817,6 +817,31 @@ local function circadian_show(device, shown)
   end
 end
 
+-- True when holder's group color effect colors dev, the same test the effect's timer uses.
+local function mirrors_group(holder, dev)
+  return dev.network_type ~= "DEVICE_EDGE_CHILD"
+    and dev:get_field("mirror_group_function") == "Active"
+    and dev:supports_capability_by_id(capabilities.colorControl.ID)
+    and holder.preferences.onOffGroup > 0
+    and dev.preferences.onOffGroup > 0
+    and dev.preferences.onOffGroup == holder.preferences.onOffGroup
+end
+
+-- True while a running effect timer colors this light: its own effect, or a group effect it mirrors. In a mirror
+-- group only the group's parent light holds the timer, and the parent may not mirror its own group.
+local function effect_colors(device)
+  for _, holder in pairs(device.driver:get_devices()) do
+    if holder.network_type ~= "DEVICE_EDGE_CHILD" and holder:get_field("colorChanging_timer") == "running" then
+      if holder:get_field("colorChanging_group") then
+        if mirrors_group(holder, device) then return true end
+      elseif holder.id == device.id then
+        return true
+      end
+    end
+  end
+  return false
+end
+
 -- start color changinng timer
 function driver_handler.color_Changing_timer_on(driver, device, command, group)
 
@@ -904,23 +929,17 @@ function driver_handler.color_Changing_timer_on(driver, device, command, group)
     if group == true then
 
       for uuid, dev in pairs(device.driver:get_devices()) do
-        if dev.network_type ~= "DEVICE_EDGE_CHILD" then  ---- device (is NO Child device)
-          if dev:get_field("mirror_group_function") == "Active" and
-            dev:supports_capability_by_id(capabilities.colorControl.ID) and
-            device.preferences.onOffGroup > 0 and
-            dev.preferences.onOffGroup > 0 and
-            dev.preferences.onOffGroup == device.preferences.onOffGroup then
-             
-            -- send zigbee On event
-            change_color_on_command(driver, dev)
-            -- Emit first command and color event
-            effect_step_color(driver, dev, newHue, newSaturation)
+        if mirrors_group(device, dev) then
+          -- send zigbee On event
+          change_color_on_command(driver, dev)
+          -- Emit first command and color event
+          effect_step_color(driver, dev, newHue, newSaturation)
+          circadian_show(dev, "Active") -- a color set while the effect was stopped left it Inactive
 
-            -- set timer = "running" for group of this child device mirror controller
-            local child_device = device:get_child_by_parent_assigned_key("main")
-            if child_device ~= nil and dev.id == device.id then
-              child_device:set_field("colorChanging_timer", "running", {persist = false})
-            end
+          -- set timer = "running" for group of this child device mirror controller
+          local child_device = device:get_child_by_parent_assigned_key("main")
+          if child_device ~= nil and dev.id == device.id then
+            child_device:set_field("colorChanging_timer", "running", {persist = false})
           end
         end
       end
@@ -931,8 +950,11 @@ function driver_handler.color_Changing_timer_on(driver, device, command, group)
       effect_step_color(driver, device, newHue, newSaturation)
     end
 
+    device:set_field("colorChanging_group", group == true, {persist = false})
     device:set_field("colorChanging_timer", "running", {persist = false})
-    circadian_show(device, "Active") -- a color set while the effect was stopped left it Inactive
+    if group ~= true then
+      circadian_show(device, "Active") -- a color set while the effect was stopped left it Inactive
+    end
 
     ------ Timer Color Changing activation
     set_status_timer = device.thread:call_on_schedule(colorTimer,
@@ -1008,15 +1030,9 @@ function driver_handler.color_Changing_timer_on(driver, device, command, group)
       -- Emit command and color event
       if group == true then -- emit commands and events for all group devices
         for uuid, dev in pairs(device.driver:get_devices()) do
-          if dev.network_type ~= "DEVICE_EDGE_CHILD" then  ---- device (is NO Child device)
-            if dev:get_field("mirror_group_function") == "Active" and
-              dev:supports_capability_by_id(capabilities.colorControl.ID) and
-              device.preferences.onOffGroup > 0 and
-              dev.preferences.onOffGroup > 0 and
-              dev.preferences.onOffGroup == device.preferences.onOffGroup then
-              -- Emit command and color event
-              effect_step_color(driver, dev, newHue, newSaturation)
-            end
+          if mirrors_group(device, dev) then
+            -- Emit command and color event
+            effect_step_color(driver, dev, newHue, newSaturation)
           end
         end
       elseif group == false then
@@ -1659,11 +1675,10 @@ end
 -- effect runs, because the effect hands the light back to circadian when it ends. Turning the light off stops the
 -- effect's timer but leaves colorChanging Active, so the timer says whether it runs; effect_starting covers the start,
 -- before there is a timer.
--- shortcut: in a mirror group only one light holds the timer, so a color set on another shows Inactive; check the group if that matters
 function driver_handler.circadian_end_session(driver, device, effect_starting)
   device:set_field("circadian_session", circadian_session.on_color_set(device:get_field("circadian_session"), circadian[device] == "Active"), {persist = true})
   circadian_stop_timer(device)
-  local effect_runs = effect_starting or device:get_field("colorChanging_timer") == "running"
+  local effect_runs = effect_starting or effect_colors(device)
   circadian_show(device, effect_runs and "Active" or "Inactive")
 end
 
