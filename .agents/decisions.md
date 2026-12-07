@@ -94,9 +94,9 @@ on the path, and `make test` runs plain Lua without them. `dev-workflow` and
 set. What remained useful from them, a few hub commands and the plain-Lua test
 pattern, went into AGENTS.md.
 
-Bringing `lua_libs` in as a pinned download would make `testing-edge-drivers` usable
-nearly as written. That would also let the three ungated drivers with integration
-tests run them.
+Bringing `lua_libs` in as a pinned download, with upstream's `tools/run_driver_tests.py`
+runner, would make `testing-edge-drivers` usable nearly as written. That would also let the
+three ungated drivers with integration tests run them.
 
 ## Files land when they have content
 
