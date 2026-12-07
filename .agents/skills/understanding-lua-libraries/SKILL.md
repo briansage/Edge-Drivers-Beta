@@ -132,17 +132,23 @@ Sub-drivers allow device-specific behavior overrides gated by a `can_handle` fun
 
 Dispatch to sub-drivers follows the rules in section 2.
 
-Drivers in this repo list sub-drivers inline in the template, and each sub-driver is a
-directory under `src/` whose `init.lua` returns the table with `can_handle` defined in
-it. From `zigbee-light-multifunction-sage/src/init.lua`:
+This repo's drivers use two layouts. Follow the one the driver already uses.
 
-```lua
-sub_drivers = {
-  require("xy-color-bulb")
-},
-```
+- Inline: the parent lists `require("<name>")` in `sub_drivers`, and the sub-driver's
+  `init.lua` defines `can_handle`. From `zigbee-light-multifunction-sage/src/init.lua`:
 
-A new sub-driver loads only when its `require` is in the parent's `sub_drivers` list.
+  ```lua
+  sub_drivers = {
+    require("xy-color-bulb")
+  },
+  ```
+
+- Lazy-loaded: the parent lists `lazy_load_if_possible("<name>")` from the driver's
+  `lazy_load_subdriver.lua`, and the sub-driver keeps `can_handle` in its own
+  `<name>/can_handle.lua`. On api 16 and later `lazy_load_sub_driver_v2` requires that
+  file, so the sub-driver fails to load without it. `zigbee-motion-sensor-v4` does this.
+
+A new sub-driver loads only when the parent's `sub_drivers` list names it.
 
 ### Lazy Loading
 
