@@ -65,11 +65,11 @@ Custom capabilities use the format `namespace.capabilityName`:
   version: 1
 ```
 
-A namespace is auto-generated per developer account. This repo's profiles use three:
+A namespace is auto-generated per developer account. This repo's profiles use four:
 `watchangel42614` for capabilities this account owns, `legendabsolute60149` for ones
-inherited from upstream, and `fabricbypass11616` in `zigbee-thermostat-stock-mc`'s avatto
-profile. AGENTS.md's Account facts say when the first two apply. A namespace from another
-account stays as written.
+inherited from upstream, `fabricbypass11616` in `zigbee-thermostat-stock-mc`'s avatto
+profile, and `stse` in `zigbee-window-treatment`'s Aqara profiles. AGENTS.md's Account
+facts say when the first two apply. Another account's namespace stays as written.
 
 Custom capabilities are created via the SmartThings CLI:
 ```
