@@ -27,7 +27,7 @@ in the same change.
 Use a standard capability where one fits; add a custom capability only when none does.
 
 Ask before changing a profile YAML, adding a custom capability, or changing
-`permissions` in `config.yml`. Devices already installed on the hub use them.
+`permissions` in `config.yml`.
 
 ## Verification
 
