@@ -14,7 +14,7 @@ description: Understanding the SmartThings Edge Driver Lua libraries - driver li
 
 The `st.*` modules come from SmartThings' `lua_libs`, published as a release asset on
 SmartThingsCommunity/SmartThingsEdgeDrivers. They are not in this repo. File paths
-below are relative to that archive.
+below are relative to the archive's `lua_libs-api_vNN/` directory.
 
 ## 1. Driver Initialization and Run Loop
 
