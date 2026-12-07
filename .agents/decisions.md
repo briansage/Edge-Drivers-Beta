@@ -91,8 +91,8 @@ The other three describe upstream's tooling. `testing-edge-drivers` is about the
 `integration_test` framework and a Python runner, which need SmartThings' `lua_libs`
 on the path, and `make test` runs plain Lua without them. `dev-workflow` and
 `linting-and-style` repeat what AGENTS.md, `.luacheckrc` and `stylua.toml` already
-set. What remained useful from them, a few hub commands and the plain-Lua test
-pattern, went into AGENTS.md.
+set. A few of `dev-workflow`'s hub commands went into AGENTS.md, and its Driver changes
+rules come from upstream's AGENTS.md. Its plain-Lua test pattern is this repo's own.
 
 Bringing `lua_libs` in as a pinned download, with upstream's `tools/run_driver_tests.py`
 runner, would make `testing-edge-drivers` usable nearly as written. That would also let the
